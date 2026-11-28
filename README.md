@@ -24,10 +24,12 @@ This wrapper intentionally has no Internet permission and blocks external naviga
 ## Supported Android versions
 
 - Minimum: Android 9 (API 28).
-- Compile and target: Android 17 (API 37).
-- One APK for API 28–37; no `maxSdkVersion` is set.
-- Android Gradle Plugin 9.5.1, Gradle 9.6.0, JDK 17, SDK Build Tools 36.0.0 (AGP's documented default), AndroidX AppCompat 1.8.0, AndroidX WebKit 1.15.0.
+- Compile and target: Android 16 (API 36).
+- One APK for API 28–36 and potentially newer Android versions; no `maxSdkVersion` is set.
+- Android Gradle Plugin 9.5.1, Gradle 9.6.0, JDK 17, SDK Build Tools 36.0.0 (AGP's documented default), AndroidX AppCompat 1.7.1, AndroidX WebKit 1.15.0.
 - Java 17 language level. New Android/Java runtime APIs still need API guards or appropriate desugaring when adding new code; do not assume every Java 17 API is available on API 28.
+
+API 37 is not required to install on Android 17: the APK has no maximum SDK restriction. Runtime compatibility with Android 17 still needs device testing. The CI uses API 36 because the previous runner could not resolve `platforms;android-37`.
 
 ## Build online (no local SDK needed)
 
@@ -57,7 +59,7 @@ Install JDK 17 and Android SDK command-line tools, set `JAVA_HOME` and `ANDROID_
 
 ```sh
 sdkmanager --licenses
-sdkmanager "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 ```
 
 After the wrapper migration, on Linux/macOS:
@@ -72,17 +74,17 @@ On Windows PowerShell:
 .\gradlew.bat :app:lintRelease :app:testDebugUnitTest :app:assembleRelease
 ```
 
-APK: `app/build/outputs/apk/release/app-release.apk`. Android Studio requires a version supporting API 37 and AGP 9.5.1.
+APK: `app/build/outputs/apk/release/app-release.apk`. Android Studio requires a version supporting API 36 and AGP 9.5.1.
 
 ## Signing and validation
 
 The original application ID and original public debug keystore are intentionally preserved for sample APK upgrade compatibility. Version code is increased to 3 (version 1.2). Both debug and sample release use the same public key. It is an old 1024-bit RSA key: **never use it for production or Google Play**. Create a private production signing key, keep its credentials in secrets, and configure separate release signing before distribution. Changing signing keys normally prevents in-place upgrades of an already installed APK signed with the old key.
 
-The configured minimum SDK and lint checks do not prove runtime compatibility. Test a built APK on API 28 and API 37, and ideally intermediate releases, before production use. This project has no pre-existing unit or instrumentation tests; the unit-test task is ready for future tests. No APK or emulator run was verified in the editing environment (SDK missing and network downloads unavailable). The old `tutorial.mp4` is retained as historical material; follow this README for the current workflow.
+The configured minimum SDK and lint checks do not prove runtime compatibility. Test a built APK on API 28 and API 36 (and newer versions when available), and ideally intermediate releases, before production use. This project has no pre-existing unit or instrumentation tests; the unit-test task is ready for future tests. No APK or emulator run was verified in the editing environment (SDK missing and network downloads unavailable). The old `tutorial.mp4` is retained as historical material; follow this README for the current workflow.
 
 ## فارسی — راهنمای استفاده
 
-این پروژه یک پوستهٔ Java با WebView تمام‌صفحه است که فقط فایل HTML بازی را اجرا می‌کند. فایل ورودی در مسیر `game.html/game.html` (داخل پوشه‌ای به نام `game.html` در ریشهٔ مخزن) قرار دارد. فایل نمونه را با بازی خود جایگزین کنید و فایل‌های JavaScript، CSS، تصاویر، صدا و سایر وابستگی‌ها را در همین پوشه قرار دهید. از مسیر نسبی استفاده کنید. Gradle تمام محتویات این پوشه را هنگام ساخت APK بسته‌بندی می‌کند و Workflow صحت فایل ورودی داخل APK را بررسی می‌کند. برنامه آفلاین است؛ کتابخانه‌ها را به جای CDN داخل پوشه بگذارید. JavaScript و localStorage فعال هستند و جهت صفحه قفل نشده است. برای هر تغییر بازی، APK را دوباره بسازید. حداقل نسخهٔ اندروید ۹ (API 28) و SDK هدف اندروید ۱۷ (API 37) است. برای ساخت APK روی گیت‌هاب نیازی به نصب Android Studio یا SDK روی کامپیوتر شخصی ندارید.
+این پروژه یک پوستهٔ Java با WebView تمام‌صفحه است که فقط فایل HTML بازی را اجرا می‌کند. فایل ورودی در مسیر `game.html/game.html` (داخل پوشه‌ای به نام `game.html` در ریشهٔ مخزن) قرار دارد. فایل نمونه را با بازی خود جایگزین کنید و فایل‌های JavaScript، CSS، تصاویر، صدا و سایر وابستگی‌ها را در همین پوشه قرار دهید. از مسیر نسبی استفاده کنید. Gradle تمام محتویات این پوشه را هنگام ساخت APK بسته‌بندی می‌کند و Workflow صحت فایل ورودی داخل APK را بررسی می‌کند. برنامه آفلاین است؛ کتابخانه‌ها را به جای CDN داخل پوشه بگذارید. JavaScript و localStorage فعال هستند و جهت صفحه قفل نشده است. برای هر تغییر بازی، APK را دوباره بسازید. حداقل نسخهٔ اندروید ۹ (API 28) و SDK هدف اندروید ۱۶ (API 36) است. برای ساخت APK روی گیت‌هاب نیازی به نصب Android Studio یا SDK روی کامپیوتر شخصی ندارید.
 
 1. فایل‌های پروژه، از جمله پوشهٔ مخفی `.github` را در مخزن خود کپی و Push کنید. پوشهٔ `.git` مخزن فعلی خود را تغییر ندهید.
 2. در GitHub وارد Actions شوید و Workflow با نام `build` را انتخاب کنید. ساخت فقط به‌صورت دستی انجام می‌شود؛ Push و Pull Request باعث اجرای خودکار Workflow نمی‌شوند.
@@ -94,7 +96,7 @@ The configured minimum SDK and lint checks do not prove runtime compatibility. T
 
 ## References
 
-- https://developer.android.com/about/versions/17/setup-sdk
+- https://developer.android.com/about/versions/16/setup-sdk
 - https://developer.android.com/build/releases/agp-9-5-0-release-notes
 - https://developer.android.com/jetpack/androidx/releases/appcompat
 - https://gradle.org/release-checksums/
