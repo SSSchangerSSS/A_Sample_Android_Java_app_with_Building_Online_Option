@@ -1,40 +1,129 @@
 name: build
 
 on:
-  workflow_dispatch: 
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish example.apk to GitHub Releases
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-       - name: Checkout repository
-         uses: actions/checkout@v2
-       - name: Checkout submodules
-         run: git submodule update --init --recursive
-       - name: Build Release APK
-         run: |
-          chmod +x ./gradlew
-          ./gradlew assembleRelease
-       - name: Get Date
-         id: date
-         run: echo "::set-output name=date::$(date +'%Y-%m-%dT%H-%M-%S')"
-       - name: Create Release
-         id: create_release
-         uses: actions/create-release@v1
-         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-         with:
-          tag_name: example-${{ steps.date.outputs.date }}
-          release_name: example ${{ steps.date.outputs.date }}
-       - name: get apk name
-         run: find /home/runner/work/ -name "*.apk"
-       - name: Upload Release Asset
-         id: upload-release-asset
-         uses: actions/upload-release-asset@v1
-         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-         with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: /home/runner/work/A_Sample_Android_Java_app_with_Building_Online_Option/A_Sample_Android_Java_app_with_Building_Online_Option/app/build/outputs/apk/release/app-release.apk
-          asset_name: example.apk
-          asset_content_type: application/apk
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Validate HTML game entry
+        run: test -s game.html/game.html
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then sdkmanager="$(command -v sdkmanager)"; fi
+          # Avoid a false failure from yes receiving SIGPIPE when sdkmanager finishes.
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager" --install "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+
+      - name: Regenerate official Gradle Wrapper
+        shell: bash
+        run: |
+          gradle --no-daemon wrapper --gradle-version 9.6.0 --distribution-type bin --gradle-distribution-sha256-sum bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01
+          echo '497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          chmod +x gradlew
+
+      - name: Upload regenerated wrapper
+        uses: actions/upload-artifact@v7
+        with:
+          name: updated-gradle-wrapper
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/
+          if-no-files-found: error
+
+      - name: Build, lint and run unit tests
+        run: ./gradlew --no-daemon --stacktrace :app:lintRelease :app:testDebugUnitTest :app:assembleRelease
+
+      - name: Verify and prepare APK
+        shell: bash
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          # Check that the exact source HTML is packaged into the APK.
+          unzip -p "$apk" assets/game.html | cmp - game.html/game.html
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
+          mkdir -p dist
+          cp "$apk" dist/example.apk
+          (cd dist && sha256sum example.apk > example.apk.sha256)
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-apk
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload lint and test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-build-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-release-apk
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          (cd dist && sha256sum --check example.apk.sha256)
+          tag="example-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" dist/example.apk dist/example.apk.sha256 \
+            --target "$GITHUB_SHA" \
+            --title "Example Android build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Offline HTML game APK for Android 9 (API 28) and newer; targets Android 17 (API 37). Signed with the public sample debug key; not for production."

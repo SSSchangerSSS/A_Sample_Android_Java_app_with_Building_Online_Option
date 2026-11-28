@@ -1,33 +1,65 @@
-apply plugin: 'com.android.application'
+plugins {
+    id 'com.android.application'
+}
 
 android {
-    compileSdkVersion 30
+    namespace 'com.example.test'
+    compileSdk = 37
+    buildToolsVersion = '36.0.0'
+
     defaultConfig {
-        applicationId "com.example.test"
-        minSdkVersion 19
-        targetSdkVersion 30
-        versionCode 1
-        versionName "1.0"
+        applicationId 'com.example.test'
+        minSdk = 28
+        targetSdk = 37
+        versionCode = 3
+        versionName = '1.2'
     }
 
-	signingConfigs {
-		debug {
-			storeFile file("debug.keystore")
-		}
+    // The repository-root game folder is the only source of bundled web content.
+    sourceSets {
+        main {
+            assets.srcDirs = [rootProject.file('game.html')]
         }
+    }
 
-buildTypes {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Public sample key, retained only for compatibility with older sample APKs.
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.debug
         }
     }
 }
 
-
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation 'androidx.appcompat:appcompat:1.2.0'
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.webkit:webkit:1.15.0'
+}
 
+// Fail early with an actionable error instead of producing an APK with no entry page.
+def gameEntry = rootProject.file('game.html/game.html')
+def verifyGameEntry = tasks.register('verifyGameEntry') {
+    doLast {
+        if (!gameEntry.isFile() || gameEntry.length() == 0) {
+            throw new GradleException('Missing or empty game entry: game.html/game.html')
+        }
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn verifyGameEntry
 }
