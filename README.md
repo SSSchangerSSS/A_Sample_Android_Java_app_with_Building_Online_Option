@@ -35,7 +35,7 @@ This wrapper intentionally has no Internet permission and blocks external naviga
 2. In GitHub open **Actions → build → Run workflow** and choose your branch.
 3. Leave `publish_release` enabled to create a GitHub Release, or disable it to build without publishing.
 4. Open the workflow run. The `android-release-apk` artifact contains `example.apk` and its SHA-256 checksum. The same files appear under **Releases** when publication is enabled.
-5. The workflow also runs release lint and any existing JVM unit tests, verifies the APK signature, and uploads reports. Pushes and pull requests targeting `main` build without publishing.
+5. The workflow also runs release lint and any existing JVM unit tests, verifies the APK signature, and uploads reports. The workflow runs only when manually dispatched; pushes and pull requests do not trigger builds.
 
 The workflow uses a dedicated release job with `contents: write`; the build job only needs read access. If publishing is blocked by repository/organization policy, check Actions permissions. The APK remains downloadable from the build artifact.
 
@@ -85,7 +85,7 @@ The configured minimum SDK and lint checks do not prove runtime compatibility. T
 این پروژه یک پوستهٔ Java با WebView تمام‌صفحه است که فقط فایل HTML بازی را اجرا می‌کند. فایل ورودی در مسیر `game.html/game.html` (داخل پوشه‌ای به نام `game.html` در ریشهٔ مخزن) قرار دارد. فایل نمونه را با بازی خود جایگزین کنید و فایل‌های JavaScript، CSS، تصاویر، صدا و سایر وابستگی‌ها را در همین پوشه قرار دهید. از مسیر نسبی استفاده کنید. Gradle تمام محتویات این پوشه را هنگام ساخت APK بسته‌بندی می‌کند و Workflow صحت فایل ورودی داخل APK را بررسی می‌کند. برنامه آفلاین است؛ کتابخانه‌ها را به جای CDN داخل پوشه بگذارید. JavaScript و localStorage فعال هستند و جهت صفحه قفل نشده است. برای هر تغییر بازی، APK را دوباره بسازید. حداقل نسخهٔ اندروید ۹ (API 28) و SDK هدف اندروید ۱۷ (API 37) است. برای ساخت APK روی گیت‌هاب نیازی به نصب Android Studio یا SDK روی کامپیوتر شخصی ندارید.
 
 1. فایل‌های پروژه، از جمله پوشهٔ مخفی `.github` را در مخزن خود کپی و Push کنید. پوشهٔ `.git` مخزن فعلی خود را تغییر ندهید.
-2. در GitHub وارد Actions شوید و Workflow با نام `build` را انتخاب کنید.
+2. در GitHub وارد Actions شوید و Workflow با نام `build` را انتخاب کنید. ساخت فقط به‌صورت دستی انجام می‌شود؛ Push و Pull Request باعث اجرای خودکار Workflow نمی‌شوند.
 3. گزینهٔ Run workflow را بزنید و شاخه را انتخاب کنید. گزینهٔ `publish_release` به‌صورت پیش‌فرض فعال است.
 4. بعد از موفقیت Build، فایل `example.apk` را از بخش Releases یا Artifacts همان اجرا دریافت کنید.
 5. از Artifact با نام `updated-gradle-wrapper` نیز فایل‌های Wrapper رسمی جدید را دریافت و جایگزین فایل‌های متناظر پروژه کنید و تغییرات را Commit کنید. به علت محدودیت دسترسی شبکه در محیط ویرایش، این فایل باینری به‌صورت خودکار در Workflow تولید می‌شود.

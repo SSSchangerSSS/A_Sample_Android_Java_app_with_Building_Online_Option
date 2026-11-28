@@ -7,10 +7,6 @@ on:
         description: Publish example.apk to GitHub Releases
         type: boolean
         default: true
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
 
 permissions:
   contents: read
