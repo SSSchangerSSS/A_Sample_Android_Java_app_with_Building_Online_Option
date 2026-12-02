@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameConfig>
+  <app name="HTML5 Game" package="com.example.test" versionCode="4" versionName="1.3" orientation="unspecified" />
+  <build publishRelease="false" apkName="game.apk" />
+  <!-- test uses official test IDs; production requires your own IDs and signing secrets. off omits SDK. -->
+  <ads mode="test" appId="76798342-99a7-4a5f-bf5a-60a088d5dcfb" interstitialCooldownSeconds="150" interstitialMaxPerSession="8">
+    <placement name="revive" format="rewarded" zoneId="63b92f04-3d0f-4805-84a4-abeccf4edc18" rewardKind="revive" rewardAmount="1" />
+    <placement name="double_coins" format="rewarded" zoneId="63b92f04-3d0f-4805-84a4-abeccf4edc18" rewardKind="coins" rewardAmount="100" />
+    <placement name="level_end" format="interstitial" zoneId="0c4e2849-feea-4688-8280-0b0ae2ee0728" />
+    <placement name="menu_banner" format="banner" zoneId="4bf4e11d-0967-41e6-91f6-a128d9462f2a" />
+    <placement name="menu_native" format="native" zoneId="b1b92bca-8a54-4b82-9f53-90ea2b1a912c" enabled="false" />
+    <placement name="video_preroll" format="preroll" zoneId="ca7355fa-2b59-436f-9f73-70b408d54b6a" enabled="false" />
+    <!-- For PreRoll, enable video_preroll and add a real video: <video key="intro" url="https://your-domain.example/intro.mp4" /> -->
+  </ads>
+</gameConfig>

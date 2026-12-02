@@ -1,65 +1,129 @@
-plugins {
-    id 'com.android.application'
-}
+plugins { id 'com.android.application' }
+
+// XML is the single source of application settings; no executable config strings.
+def factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+factory.setExpandEntityReferences(false)
+def config = factory.newDocumentBuilder().parse(rootProject.file('config.xml'))
+def appConfig = config.getElementsByTagName('app').item(0)
+def ads = config.getElementsByTagName('ads').item(0)
+def mode = ads.getAttribute('mode')
+def store = config.getElementsByTagName('store').item(0)
+def billing = config.getElementsByTagName('billing').item(0)
+def buildConfigXml = config.getElementsByTagName('build').item(0)
+def storeTarget = store ? store.getAttribute('target') : 'standalone'
+def withBilling = billing && billing.getAttribute('enabled') == 'true'
+def billingSource = withBilling ? (storeTarget == 'bazaar' ? 'billingBazaar' : 'billingMyket') : 'billingDisabled'
+def formats = ads.hasAttribute('formats') ? ads.getAttribute('formats').split(',').collect { it.trim() } : ['rewarded','interstitial','banner','native','preroll']
+def placements = ads.getElementsByTagName('placement')
+def hasFormat = { String fmt -> mode != 'off' && formats.contains(fmt) && (0..<placements.length).any { i ->
+    def p = placements.item(i)
+    p.getAttribute('format') == fmt && p.getAttribute('enabled') != 'false'
+} }
+def withAds = ['rewarded','interstitial','banner','native','preroll'].any { hasFormat(it) }
+def production = mode == 'production' && withAds
+def withNative = hasFormat('native')
+def withPreRoll = hasFormat('preroll')
+def shrink = buildConfigXml.getAttribute('shrink') == 'true'
+if (!(storeTarget in ['bazaar','myket','standalone']) || (withBilling && storeTarget == 'standalone')) throw new GradleException('Invalid store/billing selection')
+def inputDir = layout.buildDirectory.dir('generated/gameInput')
+def nativeDir = layout.buildDirectory.dir('generated/nativeAdapter')
+def signingFile = System.getenv('ANDROID_KEYSTORE_FILE')
+def signingReady = signingFile && System.getenv('ANDROID_KEYSTORE_PASSWORD') && System.getenv('ANDROID_KEY_ALIAS') && System.getenv('ANDROID_KEY_PASSWORD')
 
 android {
     namespace 'com.example.test'
-    compileSdk = 37
-    buildToolsVersion = '36.0.0'
-
+    compileSdk 36
+    buildToolsVersion '36.0.0'
     defaultConfig {
-        applicationId 'com.example.test'
-        minSdk = 28
-        targetSdk = 37
-        versionCode = 3
-        versionName = '1.2'
-    }
-
-    // The repository-root game folder is the only source of bundled web content.
-    sourceSets {
-        main {
-            assets.srcDirs = [rootProject.file('game.html')]
+        applicationId appConfig.getAttribute('package')
+        minSdk 28
+        targetSdk 36
+        versionCode appConfig.getAttribute('versionCode').toInteger()
+        versionName appConfig.getAttribute('versionName')
+        manifestPlaceholders = [gameOrientation: appConfig.getAttribute('orientation'), TapsellMediationAppKey: ads.getAttribute('appId'), storeQueryPackage: storeTarget == 'bazaar' ? 'com.farsitel.bazaar' : storeTarget == 'myket' ? 'ir.mservices.market' : appConfig.getAttribute('package')]
+        buildConfigField 'boolean', 'ADS_ENABLED', withAds.toString()
+        buildConfigField 'boolean', 'BILLING_ENABLED', withBilling.toString()
+        if (withBilling && storeTarget == 'myket') {
+            manifestPlaceholders['marketApplicationId'] = 'ir.mservices.market'
+            manifestPlaceholders['marketBindAddress'] = 'ir.mservices.market.InAppBillingService.BIND'
+            manifestPlaceholders['marketPermission'] = 'ir.mservices.market.BILLING'
         }
     }
-
+    buildFeatures { buildConfig true }
+    sourceSets {
+        main {
+            assets.srcDir(inputDir.map { it.dir('assets') })
+            res.srcDir(inputDir.map { it.dir('res') })
+            java.srcDir("src/${billingSource}/java")
+            java.srcDir(withAds ? 'src/tapsell/java' : 'src/noads/java')
+            java.srcDir(withPreRoll ? 'src/preroll/java' : 'src/prerollDisabled/java')
+            if (withNative) java.srcDir(nativeDir)
+            else java.srcDir('src/nativeDisabled/java')
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-
-    // Public sample key, retained only for compatibility with older sample APKs.
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        debug { storeFile file('debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' }
+        if (signingReady) {
+            productionKey {
+                storeFile file(signingFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
         }
     }
-
     buildTypes {
         release {
-            minifyEnabled false
-            signingConfig signingConfigs.debug
+            minifyEnabled shrink
+            shrinkResources shrink
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingReady ? signingConfigs.productionKey : signingConfigs.debug
         }
     }
 }
 
 dependencies {
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
-    implementation 'androidx.appcompat:appcompat:1.8.0'
-    implementation 'androidx.webkit:webkit:1.15.0'
-}
-
-// Fail early with an actionable error instead of producing an APK with no entry page.
-def gameEntry = rootProject.file('game.html/game.html')
-def verifyGameEntry = tasks.register('verifyGameEntry') {
-    doLast {
-        if (!gameEntry.isFile() || gameEntry.length() == 0) {
-            throw new GradleException('Missing or empty game entry: game.html/game.html')
-        }
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    if (withBilling && storeTarget == 'bazaar') implementation 'com.github.cafebazaar.Poolakey:poolakey:2.2.0'
+    if (withBilling && storeTarget == 'myket') implementation 'ir.myket:billing:2.2'
+    if (withAds) {
+        implementation 'ir.tapsell:tapsell:1.3.0'
+        implementation 'ir.tapsell.mediation.adapter:legacy:1.3.0'
+        if (withPreRoll) implementation 'ir.tapsell.mediation.adapter:legacy-ima-extension:1.3.0'
     }
 }
-tasks.matching { it.name == 'preBuild' }.configureEach {
-    dependsOn verifyGameEntry
+
+def prepareGame = tasks.register('prepareGame', Exec) {
+    workingDir rootProject.projectDir
+    commandLine(System.getProperty('os.name').toLowerCase().contains('windows') ? 'python' : 'python3', 'tools/prepare.py')
+    inputs.files(rootProject.file('config.xml'), rootProject.file('game.html'), rootProject.file('icon.png'), rootProject.file('bridge/ads.js'), rootProject.file('bridge/market.js'), rootProject.file('tools/prepare.py'))
+    inputs.dir(rootProject.file('game-assets'))
+    outputs.dir(inputDir)
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn prepareGame }
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst { if ((production || withBilling) && !signingReady) throw new GradleException('Production or billing release requires private signing credentials via ANDROID_KEYSTORE_* and ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.') }
+}
+
+// Isolate optional native API verification from the normal build. Inspect actual AARs,
+// generate only the import, and let javac check every documented signature.
+if (withNative) {
+    def inspection = configurations.create('nativeSdkInspection')
+    dependencies.add('nativeSdkInspection', 'ir.tapsell:tapsell:1.3.0')
+    dependencies.add('nativeSdkInspection', 'ir.tapsell.mediation.adapter:legacy:1.3.0')
+    def generateNative = tasks.register('generateNativeAdapter', Exec) {
+        workingDir rootProject.projectDir
+        inputs.files(inspection, rootProject.file('tools/NativeSupport.java.in'), rootProject.file('tools/generate_native.py'))
+        outputs.dir(nativeDir)
+        doFirst {
+            commandLine([System.getProperty('os.name').toLowerCase().contains('windows') ? 'python' : 'python3', 'tools/generate_native.py', nativeDir.get().asFile.absolutePath] + inspection.files.collect { it.absolutePath })
+        }
+    }
+    tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn generateNative }
 }

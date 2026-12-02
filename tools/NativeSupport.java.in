@@ -1,0 +1,48 @@
+package com.example.test.ads;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.view.ViewGroup;
+import android.widget.*;
+import ir.tapsell.mediation.Tapsell;
+import ir.tapsell.mediation.ad.AdStateListener;
+import ir.tapsell.mediation.ad.request.RequestResultListener;
+import ir.tapsell.mediation.ad.views.ntv.NativeAdViewContainer;
+import @NATIVE_VIEW_CLASS@;
+
+/** Opt-in native adapter. The generated import comes from the resolved SDK AAR. */
+final class NativeSupport {
+    private final Activity activity;
+    NativeSupport(Activity activity){this.activity=activity;}
+    void load(String zone,Provider.Load cb){
+        Tapsell.requestNativeAd(zone,new RequestResultListener(){
+            @Override public void onSuccess(String id){cb.success(id);}
+            @Override public void onFailure(String message){cb.fail(message);}
+        });
+    }
+    private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
+    void show(String id,FrameLayout host,Provider.Show cb){
+        NativeAdViewContainer container=new NativeAdViewContainer(activity);
+        LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(8),dp(4),dp(8),dp(4));body.setBackgroundColor(Color.WHITE);
+        LinearLayout header=new LinearLayout(activity);header.setOrientation(LinearLayout.HORIZONTAL);
+        ImageView logo=new ImageView(activity);header.addView(logo,new LinearLayout.LayoutParams(dp(40),dp(40)));
+        LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);header.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        TextView label=new TextView(activity);label.setText("تبلیغ / Ad");label.setTextColor(Color.DKGRAY);labels.addView(label);
+        TextView title=new TextView(activity);title.setTextColor(Color.BLACK);labels.addView(title);
+        TextView description=new TextView(activity);description.setTextColor(Color.DKGRAY);body.addView(header);body.addView(description);
+        FrameLayout media=new FrameLayout(activity);body.addView(media,new LinearLayout.LayoutParams(-1,dp(100)));
+        Button cta=new Button(activity);body.addView(cta,new LinearLayout.LayoutParams(-1,-2));
+        // Separate fixed ad label remains visible if the SDK changes the sponsored view.
+        TextView fixed=new TextView(activity);fixed.setText("Sponsored / تبلیغ");fixed.setTextColor(Color.DKGRAY);body.addView(fixed,0);
+        container.addView(body,new ViewGroup.LayoutParams(-1,-2));host.addView(container,new FrameLayout.LayoutParams(-1,-2));
+        NativeAdView nativeView=new NativeAdView.Builder(container)
+            .withLogo(logo).withTitle(title).withSponsored(label).withDescription(description)
+            .withCtaButton(cta).withMedia(media).build();
+        Tapsell.showNativeAd(id,nativeView,activity,new AdStateListener.Native(){
+            @Override public void onAdImpression(){cb.impression();}
+            @Override public void onAdClicked(){cb.click();}
+            @Override public void onAdFailed(String message){cb.fail(message);}
+        });
+    }
+    void destroy(String id){if(id!=null)Tapsell.destroyNativeAd(id);}
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameConfig>
+  <app name="Game Bridge Lab" package="com.example.tapsellbridgelab" versionCode="2" versionName="2.0" orientation="unspecified" />
+  <build publishRelease="false" apkName="game-bridge-lab.apk" shrink="true" />
+  <!-- Select bazaar, myket, or standalone. Developer IDs and email belong to YOU. -->
+  <store target="bazaar" developerId="" developerUrl="" webFallback="true" />
+  <contact email="" subject="Game support" gmailFallback="true" />
+  <!-- No public test billing identity; enable only after registering actual products. -->
+  <billing enabled="false" publicKey="">
+    <product sku="coins_100" type="consumable" />
+    <product sku="premium" type="nonconsumable" />
+    <product sku="monthly" type="subscription" />
+  </billing>
+  <!-- test uses official test IDs; production requires your own IDs and signing secrets. off omits SDK. -->
+  <ads formats="rewarded,interstitial,banner,native,preroll" mode="test" appId="76798342-99a7-4a5f-bf5a-60a088d5dcfb" interstitialCooldownSeconds="15" interstitialMaxPerSession="8">
+    <placement name="revive" format="rewarded" zoneId="63b92f04-3d0f-4805-84a4-abeccf4edc18" rewardKind="revive" rewardAmount="1" />
+    <placement name="double_coins" format="rewarded" zoneId="63b92f04-3d0f-4805-84a4-abeccf4edc18" rewardKind="coins" rewardAmount="100" />
+    <placement name="level_end" format="interstitial" zoneId="0c4e2849-feea-4688-8280-0b0ae2ee0728" />
+    <placement name="menu_banner" format="banner" zoneId="4bf4e11d-0967-41e6-91f6-a128d9462f2a" />
+    <placement name="menu_native" format="native" zoneId="b1b92bca-8a54-4b82-9f53-90ea2b1a912c" enabled="true" />
+    <placement name="video_preroll" format="preroll" zoneId="ca7355fa-2b59-436f-9f73-70b408d54b6a" enabled="true" />
+    <!-- Public content from the official Tapsell sample, not an ad URL. -->
+    <video key="intro" url="https://cdn.mediaffic.ir/tapsell-app/public-assets/sample-video/ForBiggerMeltdowns.mp4" />
+  </ads>
+</gameConfig>

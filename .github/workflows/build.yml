@@ -1,125 +1,122 @@
 name: build
-
 on:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: Publish example.apk to GitHub Releases
-        type: boolean
-        default: true
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
+    outputs:
+      publish_release: ${{ steps.inputs.outputs.publish_release }}
+      apk_name: ${{ steps.inputs.outputs.apk_name }}
+      mode: ${{ steps.inputs.outputs.mode }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
-          submodules: recursive
           persist-credentials: false
-
-      - name: Validate HTML game entry
-        run: test -s game.html/game.html
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
-
-      - name: Install Android SDK packages
+          gradle-version: '8.13'
+      - name: Install image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+      - name: Validate XML, HTML and generate launcher icons
+        id: inputs
+        run: python3 tools/prepare.py
+      - name: Test input preparation and JavaScript contract
+        run: |
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          node tools/test_ads.js
+          node tools/test_market.js
+          for script in game-assets/lab.js game-assets/market-lab.js; do if [[ -f "$script" ]]; then node --check "$script"; fi; done
+      - name: Install Android SDK
         shell: bash
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [[ ! -x "$sdkmanager" ]]; then sdkmanager="$(command -v sdkmanager)"; fi
-          # Avoid a false failure from yes receiving SIGPIPE when sdkmanager finishes.
           set +o pipefail
           yes 2>/dev/null | "$sdkmanager" --licenses >/dev/null
           set -o pipefail
           "$sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-
-      - name: Regenerate official Gradle Wrapper
+      - name: Configure optional private signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          gradle --no-daemon wrapper --gradle-version 9.6.0 --distribution-type bin --gradle-distribution-sha256-sum bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01
-          echo '497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
-          chmod +x gradlew
-
-      - name: Upload regenerated wrapper
-        uses: actions/upload-artifact@v7
-        with:
-          name: updated-gradle-wrapper
-          path: |
-            gradlew
-            gradlew.bat
-            gradle/wrapper/
-          if-no-files-found: error
-
-      - name: Build, lint and run unit tests
-        run: ./gradlew --no-daemon --stacktrace :app:lintRelease :app:testDebugUnitTest :app:assembleRelease
-
-      - name: Verify and prepare APK
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/game-signing.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/game-signing.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Resolve and audit selected dependencies
+        run: |
+          mkdir -p audit
+          gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > audit/dependencies.txt
+          python3 tools/audit_dependencies.py audit/dependencies.txt
+      - name: Build and check APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Verify APK and package outputs
+        env:
+          APK_NAME: ${{ steps.inputs.outputs.apk_name }}
         shell: bash
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
           test -s "$apk"
-          # Check that the exact source HTML is packaged into the APK.
-          unzip -p "$apk" assets/game.html | cmp - game.html/game.html
+          unzip -p "$apk" assets/game.html | cmp - game.html
+          unzip -p "$apk" assets/__bridge/ads.js | cmp - bridge/ads.js
+          unzip -p "$apk" assets/__bridge/market.js | cmp - bridge/market.js
+          for script in game-assets/lab.js game-assets/market-lab.js; do if [[ -f "$script" ]]; then unzip -p "$apk" "assets/$script" | cmp - "$script"; fi; done
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p dist
-          cp "$apk" dist/example.apk
-          (cd dist && sha256sum example.apk > example.apk.sha256)
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v7
+          cp "$apk" "dist/$APK_NAME"
+          wc -c < "$apk" > audit/apk-size-bytes.txt
+          (cd dist && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+      - uses: actions/upload-artifact@v4
         with:
-          name: android-release-apk
+          name: android-apk
           path: dist/
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload lint and test reports
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v7
         with:
-          name: android-build-reports
+          name: build-reports
           path: |
             app/build/reports/
             app/build/test-results/
+            audit/
           if-no-files-found: ignore
-
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/game-signing.jks"
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release
     needs: build
+    if: needs.build.outputs.publish_release == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: Download verified APK
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v4
         with:
-          name: android-release-apk
+          name: android-apk
           path: dist
-
-      - name: Publish GitHub Release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          APK_NAME: ${{ needs.build.outputs.apk_name }}
+          ADS_MODE: ${{ needs.build.outputs.mode }}
         shell: bash
         run: |
-          (cd dist && sha256sum --check example.apk.sha256)
-          tag="example-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" dist/example.apk dist/example.apk.sha256 \
-            --target "$GITHUB_SHA" \
-            --title "Example Android build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
-            --notes "Offline HTML game APK for Android 9 (API 28) and newer; targets Android 16 (API 36). Signed with the public sample debug key; not for production."
+          wc -c < "$apk" > audit/apk-size-bytes.txt
+          (cd dist && sha256sum --check "$APK_NAME.sha256")
+          gh release create "game-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "dist/$APK_NAME" "dist/$APK_NAME.sha256" --target "$GITHUB_SHA" --title "Game build $GITHUB_RUN_NUMBER" --notes "Android API 28+, target 36. Advertising mode: $ADS_MODE. Test/off may use public sample signing key."
