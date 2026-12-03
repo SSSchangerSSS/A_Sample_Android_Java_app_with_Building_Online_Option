@@ -72,10 +72,9 @@ jobs:
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
           test -s "$apk"
-          unzip -p "$apk" assets/game.html | cmp - game.html
-          unzip -p "$apk" assets/__bridge/ads.js | cmp - bridge/ads.js
-          unzip -p "$apk" assets/__bridge/market.js | cmp - bridge/market.js
-          for script in game-assets/lab.js game-assets/market-lab.js; do if [[ -f "$script" ]]; then unzip -p "$apk" "assets/$script" | cmp - "$script"; fi; done
+          mkdir -p audit
+          unzip -Z1 "$apk" > audit/apk-entries.txt
+          python3 tools/verify_assets.py "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p dist
           cp "$apk" "dist/$APK_NAME"
@@ -117,6 +116,5 @@ jobs:
           ADS_MODE: ${{ needs.build.outputs.mode }}
         shell: bash
         run: |
-          wc -c < "$apk" > audit/apk-size-bytes.txt
           (cd dist && sha256sum --check "$APK_NAME.sha256")
           gh release create "game-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "dist/$APK_NAME" "dist/$APK_NAME.sha256" --target "$GITHUB_SHA" --title "Game build $GITHUB_RUN_NUMBER" --notes "Android API 28+, target 36. Advertising mode: $ADS_MODE. Test/off may use public sample signing key."
