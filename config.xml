@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gameConfig>
   <app name="Game Bridge Lab" package="com.example.tapsellbridgelab" versionCode="2" versionName="2.0" orientation="unspecified" />
-  <build publishRelease="false" apkName="game-bridge-lab.apk" shrink="true" />
+  <build publishRelease="true" apkName="game-bridge-lab.apk" shrink="true" />
   <!-- Select bazaar, myket, or standalone. Developer IDs and email belong to YOU. -->
   <store target="bazaar" developerId="" developerUrl="" webFallback="true" />
   <contact email="" subject="Game support" gmailFallback="true" />
