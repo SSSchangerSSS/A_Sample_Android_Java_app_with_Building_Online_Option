@@ -161,7 +161,7 @@ public final class AdManager {
             visual=s;s.state="VISIBLE";int gen=++s.generation;host.removeAllViews();host.setVisibility(View.VISIBLE);
             try{provider.show(s.format,s.adId,host,new Provider.Show(){
                 private void signal(String event){post(()->{if(!disposed&&s.generation==gen)emit(json("event",event,"placement",s.name));});}
-                public void impression(){signal("impression");}public void click(){signal("clicked");}public void reward(){}public void close(String c){}public void fail(String m){post(()->{if(s.generation==gen){clear(s);emit(json("event","show_failed","placement",s.name,"code","SHOW_FAILED"));}});}
+                public void impression(){signal("impression");}public void click(){signal("clicked");}public void reward(){}public void close(String c){post(()->{if(!disposed&&s.generation==gen)emit(json("event","native_closed","placement",s.name,"completion",c));});}public void fail(String m){post(()->{if(s.generation==gen){clear(s);emit(json("event","show_failed","placement",s.name,"code","SHOW_FAILED"));}});}
             });reply.accept(ok("shown","state","VISIBLE"));}catch(RuntimeException e){clear(s);reply.accept(error("SHOW_FAILED"));}
         }else reply.accept(error("UNSUPPORTED"));
     }
